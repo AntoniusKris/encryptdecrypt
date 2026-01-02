@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Simple Text Encryptor</title>
+<style>
+  body {
+    font-family: Arial, sans-serif;
+    background: #111;
+    color: #eee;
+    max-width: 800px;
+    margin: 40px auto;
+  }
+  textarea, input {
+    width: 100%;
+    box-sizing: border-box;
+    margin: 8px 0;
+    padding: 10px;
+    background: #1e1e1e;
+    color: #eee;
+    border: 1px solid #333;
+  }
+  button {
+    padding: 10px 20px;
+    margin-right: 10px;
+    background: #2563eb;
+    color: white;
+    border: none;
+    cursor: pointer;
+  }
+  button:hover {
+    background: #1d4ed8;
+  }
+</style>
+</head>
+<body>
+
+<h2>🔐 Simple Text Encrypt / Decrypt</h2>
+
+<label>Password</label>
+<input type="password" id="password" placeholder="Enter password">
+
+<label>Text</label>
+<textarea id="text" rows="8" placeholder="Paste text here..."></textarea>
+
+<button onclick="encrypt()">Encrypt</button>
+<button onclick="decrypt()">Decrypt</button>
+
+<label>Result</label>
+<textarea id="result" rows="8" placeholder="Encrypted or decrypted result..."></textarea>
+
+<script>
+async function getKey(password, salt) {
+  const enc = new TextEncoder();
+  const keyMaterial = await crypto.subtle.importKey(
+    "raw",
+    enc.encode(password),
+    "PBKDF2",
+    false,
+    ["deriveKey"]
+  );
+
+  return crypto.subtle.deriveKey(
+    {
+      name: "PBKDF2",
+      salt: salt,
+      iterations: 100000,
+      hash: "SHA-256"
+    },
+    keyMaterial,
+    { name: "AES-GCM", length: 256 },
+    false,
+    ["encrypt", "decrypt"]
+  );
+}
+
+function bufferToBase64(buf) {
+  return btoa(String.fromCharCode(...new Uint8Array(buf)));
+}
+
+function base64ToBuffer(b64) {
+  return Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+}
+
+async function encrypt() {
+  const text = document.getElementById("text").value;
+  const password = document.getElementById("password").value;
+
+  if (!text || !password) {
+    alert("Text and password required");
+    return;
+  }
+
+  const enc = new TextEncoder();
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await getKey(password, salt);
+
+  const encrypted = await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv },
+    key,
+    enc.encode(text)
+  );
+
+  const output = [
+    bufferToBase64(salt),
+    bufferToBase64(iv),
+    bufferToBase64(encrypted)
+  ].join(":");
+
+  document.getElementById("result").value = output;
+}
+
+async function decrypt() {
+  const data = document.getElementById("text").value;
+  const password = document.getElementById("password").value;
+
+  if (!data || !password) {
+    alert("Encrypted text and password required");
+    return;
+  }
+
+  try {
+    const [saltB64, ivB64, cipherB64] = data.split(":");
+    const salt = base64ToBuffer(saltB64);
+    const iv = base64ToBuffer(ivB64);
+    const cipher = base64ToBuffer(cipherB64);
+
+    const key = await getKey(password, salt);
+    const decrypted = await crypto.subtle.decrypt(
+      { name: "AES-GCM", iv },
+      key,
+      cipher
+    );
+
+    document.getElementById("result").value =
+      new TextDecoder().decode(decrypted);
+  } catch (e) {
+    alert("Decryption failed (wrong password or corrupted data)");
+  }
+}
+</script>
+
+</body>
+</html>
